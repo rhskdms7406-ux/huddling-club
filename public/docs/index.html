@@ -82,6 +82,7 @@
     ['03_domain-story.md', '03 도메인 스토리'],
     ['04_prd.md', '04 PRD'],
     ['decisions.md', '구현 결정'],
+    ['slices.md', '슬라이스'],
   ];
   const links = document.getElementById('links');
   const doc = document.getElementById('doc');
@@ -99,7 +100,7 @@
     if (!DOCS.some(([f]) => f === file)) { doc.innerHTML = '<p class="status">문서를 찾을 수 없어요.</p>'; return; }
     links.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.dataset.file === file));
     try {
-      const res = await fetch('docs/' + file);
+      const res = await fetch('/docs/' + file);
       if (!res.ok) throw new Error(res.status);
       // 한글 조사가 바로 붙은 **굵게**도 굵게 보이도록 미리 변환
       const md = (await res.text())
