@@ -13,7 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body className="mx-auto max-w-2xl bg-stone-50 px-4 py-6 text-stone-900 antialiased">{children}</body>
     </html>
   );
 }
