@@ -117,3 +117,20 @@ export function saveReplacedVideo(day: string, video: Video, replacements: numbe
   feed[d] = { ...entry, cards: { ...entry.cards, video }, videoReplacements: replacements };
   localStorage.setItem(FEED_KEY_PREFIX + monthKey(year, month), JSON.stringify(feed));
 }
+
+// S10: 이 브라우저에 저장된 지난 달 목록 (이달보다 앞선 달만, 최근 달부터)
+export type SavedMonth = { year: number; month: number; filled: number };
+export function listPastMonths(today: KstToday): SavedMonth[] {
+  const months: SavedMonth[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    const m = key && /^huddling:feed:(\d{4})-(\d{2})$/.exec(key);
+    if (!m) continue;
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    if (year * 12 + month >= today.year * 12 + today.month) continue;
+    const filled = Object.values(readMonthFeed(year, month)).filter((e) => e?.cards).length;
+    if (filled > 0) months.push({ year, month, filled });
+  }
+  return months.sort((a, b) => b.year * 12 + b.month - (a.year * 12 + a.month));
+}

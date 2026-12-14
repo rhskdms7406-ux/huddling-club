@@ -10,6 +10,7 @@ export type ClientEvent =
   | { type: "feed_open"; payload: { filled: number } }
   | { type: "card_view"; payload: { order: 1 | 2 | 3; kind: "sutra" | "video" | "idiom"; content_id: string } }
   | { type: "past_open"; payload: { day: string } }
+  | { type: "past_month_open"; payload?: Record<string, never> }
   | { type: "done"; payload?: Record<string, never> }
   | { type: "feel_better"; payload?: Record<string, never> };
 
@@ -39,6 +40,7 @@ export async function logEvent(anonId: string, sessionId: string, event: ClientE
     }
     case "done":
     case "feel_better":
+    case "past_month_open":
       return recordEvent(anonId, sessionId, event.type);
     default:
       return false;

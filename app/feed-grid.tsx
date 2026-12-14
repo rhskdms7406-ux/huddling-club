@@ -10,11 +10,11 @@ import { emotionColor } from "@/lib/choices";
 import { ensureSessionId, track } from "@/lib/events";
 import { daysInMonth, ensureAnonId, kstToday, readMonthFeed, type FeedEntry } from "@/lib/feed";
 
-const cell = "flex aspect-square items-center justify-center rounded-md border text-lg";
+export const cell = "flex aspect-square items-center justify-center rounded-md border text-lg";
 
 // 채운 칸은 그날 받은 말로 만든 게시물이다. (slices.md S7, 결정 10)
 // 경전 한 문장을 가운데에, 사자성어를 아래에 작게. 바탕은 첫 번째 기분의 색. 길면 말줄임(…).
-function FilledPost({ day, entry }: { day: number; entry: FeedEntry }) {
+export function FilledPost({ day, entry }: { day: number; entry: FeedEntry }) {
   return (
     <span className="flex h-full w-full flex-col justify-between p-1.5 text-left">
       <span className="text-[10px] font-normal text-stone-600">{day}</span>
