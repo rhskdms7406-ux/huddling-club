@@ -4,12 +4,41 @@
 const ANON_ID_KEY = "huddling:anonId";
 const FEED_KEY_PREFIX = "huddling:feed:"; // + "2026-12"
 
-// 오늘 칸 하나. 카드 내용은 S3에서 채운다.
+// 카드 3장의 내용 전체. 콘텐츠가 나중에 "사용 안 함"이 되어도 지난 칸이 깨지지 않게 통째로 저장한다. (결정 12)
+export type Sutra = {
+  id: string;
+  sentence: string;
+  plain: string;
+  source: string;
+  author: string;
+  translator: string;
+};
+export type Video = {
+  id: string;
+  platform: "youtube_shorts" | "youtube_longform" | "instagram_reels";
+  url: string;
+  video_id: string;
+  channel: string;
+  title: string;
+  speaker: string | null;
+  start_sec: number | null;
+  end_sec: number | null;
+};
+export type Idiom = {
+  id: string;
+  idiom: string;
+  hanja: string;
+  meaning: string;
+};
+export type Cards = { sutra: Sutra; video: Video; idiom: Idiom };
+
+// 오늘 칸 하나
 export type FeedEntry = {
   day: string; // "2026-12-12" (한국 날짜)
   emotions: string[];
   situation: string;
-  cards?: unknown;
+  sessionId: string;
+  cards: Cards;
 };
 
 // 한 달 피드: 날짜(1~31) → 칸
@@ -44,6 +73,27 @@ export function ensureAnonId(): string {
   const id = crypto.randomUUID();
   localStorage.setItem(ANON_ID_KEY, id);
   return id;
+}
+
+export function dayKey({ year, month, day }: KstToday): string {
+  return `${monthKey(year, month)}-${String(day).padStart(2, "0")}`;
+}
+
+// 오늘 칸을 이달 피드에 저장한다.
+export function saveEntry(today: KstToday, entry: FeedEntry): void {
+  const feed = readMonthFeed(today.year, today.month);
+  feed[today.day] = entry;
+  localStorage.setItem(FEED_KEY_PREFIX + monthKey(today.year, today.month), JSON.stringify(feed));
+}
+
+// 이달에 이미 받은 콘텐츠 ID. 서버가 고를 때 뺀다. (결정 6)
+export function receivedIds(feed: MonthFeed) {
+  const entries = Object.values(feed).filter((e) => e?.cards);
+  return {
+    sutras: entries.map((e) => e.cards.sutra.id),
+    videos: entries.map((e) => e.cards.video.id),
+    idioms: entries.map((e) => e.cards.idiom.id),
+  };
 }
 
 export function readMonthFeed(year: number, month: number): MonthFeed {
