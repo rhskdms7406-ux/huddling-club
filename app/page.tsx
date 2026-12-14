@@ -1,11 +1,21 @@
-// 입력 화면은 S2에서 만든다.
+// 이달의 피드 (slices.md S2, decisions.md 결정 10, 12)
+import { Suspense } from "react";
+import FeedGrid, { FeedGridFallback } from "./feed-grid";
+
 export default function Home() {
   return (
-    <main>
-      <h1 className="text-2xl font-bold">Huddling</h1>
-      <p className="mt-2">준비 중이에요.</p>
-      <p className="mt-2">
-        <a className="text-blue-700 underline" href="/docs">기획 문서 보기</a>
+    <main className="space-y-4">
+      <header>
+        <h1 className="text-2xl font-bold">Huddling</h1>
+        <p className="mt-1 text-sm text-stone-600">불안한 날, 오늘 칸을 눌러 카드 3장을 받아요.</p>
+      </header>
+
+      <Suspense fallback={<FeedGridFallback />}>
+        <FeedGrid />
+      </Suspense>
+
+      <p className="text-sm text-stone-600" data-testid="storage-notice">
+        기기를 바꾸거나 브라우저 기록을 지우면 피드가 사라져요.
       </p>
     </main>
   );
