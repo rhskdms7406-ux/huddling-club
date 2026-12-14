@@ -37,7 +37,9 @@ function forwardOffset(dx: number, dy: number): Offset {
   return { x: Math.min(dx, 0), y: 0 };
 }
 
-export default function CardViewer({ entry }: { entry: FeedEntry }) {
+// mode "today": 오늘 칸 (끝에 "잘했어요", 행동 기록, 영상 자동 교체)
+// mode "past": 지난 칸 다시 보기 (S9) — 끝에는 "피드 보기"만. 카드 기록·영상 교체는 하지 않는다.
+export default function CardViewer({ entry, mode = "today" }: { entry: FeedEntry; mode?: "today" | "past" }) {
   // 오늘 칸을 다시 열면 항상 카드 1부터 (결정 11)
   const [step, setStep] = useState(0);
   const next = () => setStep((s) => Math.min(s + 1, DONE));
@@ -108,13 +110,13 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
   const tracked = useRef(new Set<number>());
   const firstVideoId = useRef(entry.cards.video.id);
   useEffect(() => {
-    if (tracked.current.has(step)) return;
+    if (mode !== "today" || tracked.current.has(step)) return;
     tracked.current.add(step);
     if (step === 0) track({ type: "card_view", payload: { order: 1, kind: "sutra", content_id: entry.cards.sutra.id } });
     if (step === 1) track({ type: "card_view", payload: { order: 2, kind: "video", content_id: firstVideoId.current } });
     if (step === 2) track({ type: "card_view", payload: { order: 3, kind: "idiom", content_id: entry.cards.idiom.id } });
     if (step === DONE) track({ type: "done" });
-  }, [step, entry.cards.sutra.id, entry.cards.idiom.id]);
+  }, [step, mode, entry.cards.sutra.id, entry.cards.idiom.id]);
 
   // 영상 바꾸기 (S6, 결정 9)
   const [video, setVideo] = useState<Video>(entry.cards.video);
@@ -125,7 +127,8 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
   async function onVideoError(failed: Video) {
     if (replacing.current || failed.id !== video.id) return;
     // 이미 두 번 바꿨으면 더 바꾸지 않고 안내 문구를 보여 준다. "다음"은 그대로 눌린다.
-    if (replacements >= MAX_REPLACEMENTS) {
+    // 지난 칸은 다시 고르지 않는다(DB 함수는 오늘 칸만 바꾼다). 바로 안내 문구를 보여 준다.
+    if (mode === "past" || replacements >= MAX_REPLACEMENTS) {
       setVideoStatus("failed");
       return;
     }
@@ -163,7 +166,7 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
       </p>
 
       {step === DONE ? (
-        <DoneScreen />
+        mode === "today" ? <DoneScreen /> : <PastEnd />
       ) : (
         <>
           <article
@@ -209,6 +212,21 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
 
 // 세 번째 카드 다음: 따뜻한 인사로 끝낸다. 다음 카드나 "더 보기"는 없다. (S7, 결정 11)
 // S8: "조금 나아졌어요"를 누르면 "고마워요"로 바뀌고 다시 누를 수 없다.
+// S9: 지난 칸의 끝. "잘했어요" 문구 없이 "피드 보기"만.
+function PastEnd() {
+  return (
+    <div data-testid="past-end" className="rounded-xl border border-stone-300 bg-white p-6">
+      <Link
+        href="/"
+        data-testid="go-feed"
+        className="block w-full rounded-lg bg-stone-900 py-3 text-center font-semibold text-white"
+      >
+        피드 보기
+      </Link>
+    </div>
+  );
+}
+
 function DoneScreen() {
   const [felt, setFelt] = useState(false);
   return (

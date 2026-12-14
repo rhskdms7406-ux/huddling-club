@@ -9,6 +9,7 @@ import { recordEvent, UUID } from "@/lib/record-event";
 export type ClientEvent =
   | { type: "feed_open"; payload: { filled: number } }
   | { type: "card_view"; payload: { order: 1 | 2 | 3; kind: "sutra" | "video" | "idiom"; content_id: string } }
+  | { type: "past_open"; payload: { day: string } }
   | { type: "done"; payload?: Record<string, never> }
   | { type: "feel_better"; payload?: Record<string, never> };
 
@@ -29,6 +30,12 @@ export async function logEvent(anonId: string, sessionId: string, event: ClientE
       if (!(order === 1 || order === 2 || order === 3) || KIND_BY_ORDER[order] !== kind) return false;
       if (typeof content_id !== "string" || !UUID.test(content_id)) return false;
       return recordEvent(anonId, sessionId, "card_view", { order, kind, content_id });
+    }
+    case "past_open": {
+      // S9: 지난 칸 열기. 그 칸의 날짜 "2026-12-14"
+      const day = event.payload?.day;
+      if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+      return recordEvent(anonId, sessionId, "past_open", { day });
     }
     case "done":
     case "feel_better":

@@ -87,7 +87,25 @@ export default function FeedGrid() {
             );
           }
 
-          // 지난 날·앞으로 올 날: 흐리게, 안 눌림. 채운 지난 칸 다시 보기는 S9에서 만든다.
+          // 채운 지난 칸: 누르면 /day/[날짜]에서 그날 카드 3장을 처음부터 (S9)
+          if (filled && day < today.day) {
+            return (
+              <li key={day}>
+                <Link
+                  href={`/day/${entry.day}`}
+                  data-testid="cell-filled"
+                  data-day={day}
+                  data-color={color}
+                  aria-label={`${today.month}월 ${day}일 칸 다시 보기`}
+                  className={`${cell} overflow-hidden border-stone-300 ${color}`}
+                >
+                  {label}
+                </Link>
+              </li>
+            );
+          }
+
+          // 지난 빈칸·앞으로 올 날: 흐리게, 안 눌림.
           const state = filled ? "filled" : day < today.day ? "past" : "future";
           return (
             <li key={day}>
