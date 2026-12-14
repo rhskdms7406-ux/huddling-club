@@ -6,9 +6,26 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { browser } from "react-dom";
-import { daysInMonth, ensureAnonId, kstToday, readMonthFeed } from "@/lib/feed";
+import { emotionColor } from "@/lib/choices";
+import { daysInMonth, ensureAnonId, kstToday, readMonthFeed, type FeedEntry } from "@/lib/feed";
 
 const cell = "flex aspect-square items-center justify-center rounded-md border text-lg";
+
+// 채운 칸은 그날 받은 말로 만든 게시물이다. (slices.md S7, 결정 10)
+// 경전 한 문장을 가운데에, 사자성어를 아래에 작게. 바탕은 첫 번째 기분의 색. 길면 말줄임(…).
+function FilledPost({ day, entry }: { day: number; entry: FeedEntry }) {
+  return (
+    <span className="flex h-full w-full flex-col justify-between p-1.5 text-left">
+      <span className="text-[10px] font-normal text-stone-600">{day}</span>
+      <span data-testid="cell-sentence" className="line-clamp-4 text-[11px] leading-snug font-normal sm:text-sm">
+        {entry.cards.sutra.sentence}
+      </span>
+      <span data-testid="cell-idiom" className="text-center text-[10px] font-semibold text-stone-700">
+        {entry.cards.idiom.idiom}
+      </span>
+    </span>
+  );
+}
 
 export default function FeedGrid() {
   use(browser("오늘 날짜와 내 피드는 브라우저에만 있어요."));
@@ -34,13 +51,10 @@ export default function FeedGrid() {
 
       <ol className="mt-3 grid grid-cols-3 gap-2" data-testid="feed-grid">
         {Array.from({ length: total }, (_, i) => i + 1).map((day) => {
-          const filled = Boolean(feed[day]);
-          const label = (
-            <>
-              {day}
-              {filled && <span className="ml-1 text-xs">· 채움</span>}
-            </>
-          );
+          const entry = feed[day];
+          const filled = Boolean(entry?.cards);
+          const color = filled ? emotionColor(entry.emotions[0]) : "";
+          const label = filled ? <FilledPost day={day} entry={entry} /> : day;
 
           // 오늘 칸: 테두리로 표시, 누르면 /today
           if (day === today.day) {
@@ -50,8 +64,12 @@ export default function FeedGrid() {
                   href="/today"
                   data-testid="cell-today"
                   data-day={day}
-                  aria-label={`오늘 ${today.month}월 ${day}일 칸 채우기`}
-                  className={`${cell} border-4 border-stone-900 bg-white font-bold`}
+                  data-filled={filled}
+                  data-color={color || undefined}
+                  aria-label={
+                    filled ? `오늘 ${today.month}월 ${day}일 칸 다시 보기` : `오늘 ${today.month}월 ${day}일 칸 채우기`
+                  }
+                  className={`${cell} overflow-hidden border-4 border-stone-900 font-bold ${filled ? color : "bg-white"}`}
                 >
                   {label}
                 </Link>
@@ -66,8 +84,9 @@ export default function FeedGrid() {
               <div
                 data-testid={`cell-${state}`}
                 data-day={day}
-                className={`${cell} ${
-                  filled ? "border-stone-400 bg-stone-200" : "border-stone-200 bg-stone-100 text-stone-400"
+                data-color={color || undefined}
+                className={`${cell} overflow-hidden ${
+                  filled ? `border-stone-300 ${color}` : "border-stone-200 bg-stone-100 text-stone-400"
                 }`}
               >
                 {label}

@@ -19,7 +19,8 @@ import {
 } from "@/lib/feed";
 import { replaceVideo } from "./actions";
 
-const LAST = 2;
+// 카드는 0~2, 3은 "잘했어요" 화면이다. (S7, 결정 11) 그 뒤로는 아무것도 없다.
+const DONE = 3;
 // 이만큼(px) 밀어야 다음 카드로 넘어간다. 덜 밀면 제자리로 돌아온다.
 const SWIPE_DISTANCE = 60;
 
@@ -38,14 +39,14 @@ function forwardOffset(dx: number, dy: number): Offset {
 export default function CardViewer({ entry }: { entry: FeedEntry }) {
   // 오늘 칸을 다시 열면 항상 카드 1부터 (결정 11)
   const [step, setStep] = useState(0);
-  const next = () => setStep((s) => Math.min(s + 1, LAST));
+  const next = () => setStep((s) => Math.min(s + 1, DONE));
 
   // PC: 키보드 아래 화살표로도 넘긴다. (결정 10)
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "ArrowDown") return;
       e.preventDefault();
-      setStep((s) => Math.min(s + 1, LAST));
+      setStep((s) => Math.min(s + 1, DONE));
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -89,7 +90,7 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
     start.current = null;
     const o = forwardOffset(e.clientX - s.x, e.clientY - s.y);
     const distance = Math.max(-o.x, -o.y);
-    if (e.type === "pointerup" && distance >= SWIPE_DISTANCE && step < LAST) {
+    if (e.type === "pointerup" && distance >= SWIPE_DISTANCE && step < DONE) {
       next();
       setOffset({ x: 0, y: 0 });
       setPhase("idle");
@@ -141,53 +142,74 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
 
   return (
     <section className="space-y-4" data-testid="card-viewer" data-step={step + 1}>
-      <p className="text-sm text-stone-600">
-        {step + 1} / 3 · {entry.emotions.join(" · ")} / {entry.situation}
+      <p className={`text-sm text-stone-600 ${step === DONE ? "hidden" : ""}`}>
+        {Math.min(step + 1, 3)} / 3 · {entry.emotions.join(" · ")} / {entry.situation}
         <span className="ml-2 text-xs text-stone-400">휴대폰은 위·왼쪽으로 밀어 넘겨요</span>
       </p>
 
-      <article
-        data-testid="card"
-        data-swipe={phase}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onTransitionEnd={() => setPhase((p) => (p === "returning" ? "idle" : p))}
-        style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
-        className={`min-h-80 touch-none select-none rounded-xl border border-stone-300 bg-white p-5 ${
-          phase === "dragging" ? "" : "transition-transform duration-200"
-        }`}
-      >
-        {step === 0 && <SutraCard sutra={sutra} />}
-        {step === 1 && (
-          <VideoCard
-            key={`${video.id}:${video.video_id}`}
-            video={video}
-            status={videoStatus}
-            onError={onVideoError}
-            swiped={swiped}
-          />
-        )}
-        {step === 2 && <IdiomCard idiom={idiom} />}
-      </article>
-
-      {/* "잘했어요" 화면은 S7에서 만든다. 뒤로 가는 버튼은 두지 않는다. */}
-      {step < LAST ? (
-        <button
-          type="button"
-          data-testid="next"
-          onClick={next}
-          className="w-full rounded-lg bg-stone-900 py-3 font-semibold text-white"
-        >
-          다음 <span className="text-sm font-normal opacity-70">(↓)</span>
-        </button>
+      {step === DONE ? (
+        <DoneScreen />
       ) : (
-        <Link href="/" className="inline-block text-blue-700 underline">
-          피드로 돌아가기
-        </Link>
+        <>
+          <article
+            data-testid="card"
+            data-swipe={phase}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+            onTransitionEnd={() => setPhase((p) => (p === "returning" ? "idle" : p))}
+            style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
+            className={`min-h-80 touch-none select-none rounded-xl border border-stone-300 bg-white p-5 ${
+              phase === "dragging" ? "" : "transition-transform duration-200"
+            }`}
+          >
+            {step === 0 && <SutraCard sutra={sutra} />}
+            {step === 1 && (
+              <VideoCard
+                key={`${video.id}:${video.video_id}`}
+                video={video}
+                status={videoStatus}
+                onError={onVideoError}
+                swiped={swiped}
+              />
+            )}
+            {step === 2 && <IdiomCard idiom={idiom} />}
+          </article>
+
+          {/* 뒤로 가는 버튼은 두지 않는다. */}
+          <button
+            type="button"
+            data-testid="next"
+            onClick={next}
+            className="w-full rounded-lg bg-stone-900 py-3 font-semibold text-white"
+          >
+            다음 <span className="text-sm font-normal opacity-70">(↓)</span>
+          </button>
+        </>
       )}
     </section>
+  );
+}
+
+// 세 번째 카드 다음: 따뜻한 인사로 끝낸다. 다음 카드나 "더 보기"는 없다. (S7, 결정 11)
+// "조금 나아졌어요" 버튼은 S8에서 더한다.
+function DoneScreen() {
+  return (
+    <div data-testid="done" className="space-y-6 rounded-xl border border-stone-300 bg-white p-6 text-center">
+      <p className="text-lg leading-relaxed">
+        잘했어요. 불안할 때 또 찾아오세요.
+        <br />
+        언제든 열려 있답니다.
+      </p>
+      <Link
+        href="/"
+        data-testid="go-feed"
+        className="block w-full rounded-lg bg-stone-900 py-3 font-semibold text-white"
+      >
+        피드 보기
+      </Link>
+    </div>
   );
 }
 
