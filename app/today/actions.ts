@@ -5,7 +5,7 @@
 // (node_modules/next/dist/docs/app/guides/data-security.md "Validating client input")
 import { EMOTIONS, MAX_EMOTIONS, SITUATIONS } from "@/lib/choices";
 import { createSupabase } from "@/lib/supabase";
-import { dayKey, kstToday, type Cards } from "@/lib/feed";
+import { dayKey, kstToday, type Cards, type Video } from "@/lib/feed";
 
 export type FillTodayInput = {
   anonId: string;
@@ -98,4 +98,41 @@ function pickFields(c: Cards): Cards {
     },
     idiom: { id: c.idiom.id, idiom, hanja, meaning },
   };
+}
+
+// ---------------------------------------------------------------------------
+// S6: 영상이 안 뜨면 같은 기분의 다른 영상으로 바꾼다. (slices.md S6, decisions.md 결정 9)
+// 고르기와 오늘 줄 고치기는 DB 함수 replace_video 하나로 한다.
+// (오늘 · 같은 익명 ID 줄만, 안 뜬 영상이 지금 그 줄의 영상일 때만, 하루 2번까지)
+
+export type ReplaceVideoInput = { anonId: string; failedVideoId: string; exclude: string[] };
+export type ReplaceVideoResult =
+  | { ok: true; video: Video; replacements: number }
+  | { ok: false; reason: "invalid" | "no_entry" | "not_current" | "limit" | "none_left" | "failed" };
+
+export async function replaceVideo(input: ReplaceVideoInput): Promise<ReplaceVideoResult> {
+  const valid =
+    typeof input?.anonId === "string" &&
+    UUID.test(input.anonId) &&
+    typeof input?.failedVideoId === "string" &&
+    UUID.test(input.failedVideoId) &&
+    isUuidList(input?.exclude);
+  if (!valid) return { ok: false, reason: "invalid" };
+
+  const { data, error } = await createSupabase().rpc("replace_video", {
+    p_anon_id: input.anonId,
+    p_failed_video: input.failedVideoId,
+    p_exclude_videos: input.exclude,
+  });
+  if (error || !data) return { ok: false, reason: "failed" };
+
+  const result = data as { ok: boolean; reason?: string; video?: Video; replacements?: number };
+  if (!result.ok || !result.video) {
+    const reason = result.reason;
+    return {
+      ok: false,
+      reason: reason === "no_entry" || reason === "not_current" || reason === "limit" || reason === "none_left" ? reason : "failed",
+    };
+  }
+  return { ok: true, video: result.video, replacements: result.replacements ?? 1 };
 }

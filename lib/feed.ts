@@ -39,6 +39,7 @@ export type FeedEntry = {
   situation: string;
   sessionId: string;
   cards: Cards;
+  videoReplacements?: number; // S6: 영상이 안 떠서 바꾼 횟수 (하루 2번까지)
 };
 
 // 한 달 피드: 날짜(1~31) → 칸
@@ -105,4 +106,14 @@ export function readMonthFeed(year: number, month: number): MonthFeed {
   } catch {
     return {};
   }
+}
+
+// S6: 안 뜬 영상을 새 영상으로 바꿔 그 칸에 저장한다.
+export function saveReplacedVideo(day: string, video: Video, replacements: number): void {
+  const [year, month, d] = day.split("-").map(Number);
+  const feed = readMonthFeed(year, month);
+  const entry = feed[d];
+  if (!entry) return;
+  feed[d] = { ...entry, cards: { ...entry.cards, video }, videoReplacements: replacements };
+  localStorage.setItem(FEED_KEY_PREFIX + monthKey(year, month), JSON.stringify(feed));
 }

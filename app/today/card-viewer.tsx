@@ -4,15 +4,29 @@
 // 순서는 항상 경전 → 영상 → 사자성어(PRD 지킬 것 2). 앞으로만 간다.
 // 서버·DB 없이, S3에서 브라우저에 저장한 카드 내용만 보여 준다.
 // S5: 휴대폰은 카드를 위나 왼쪽으로 밀어 넘긴다. 아래·오른쪽은 아무 일도 없다.
+// S6: 유튜브 영상이 오류를 알리면 서버에 다른 영상을 요청한다. 하루 2번까지.
 import Link from "next/link";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import type { FeedEntry, Idiom, Sutra, Video } from "@/lib/feed";
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from "react";
+import {
+  ensureAnonId,
+  readMonthFeed,
+  receivedIds,
+  saveReplacedVideo,
+  type FeedEntry,
+  type Idiom,
+  type Sutra,
+  type Video,
+} from "@/lib/feed";
+import { replaceVideo } from "./actions";
 
 const LAST = 2;
 // 이만큼(px) 밀어야 다음 카드로 넘어간다. 덜 밀면 제자리로 돌아온다.
 const SWIPE_DISTANCE = 60;
 
 type Phase = "idle" | "dragging" | "returning";
+// S6 영상 카드 상태: 재생 중 / 다른 영상으로 바꾸는 중 / 두 번 바꿔도 실패
+type VideoStatus = "playing" | "replacing" | "failed";
+const MAX_REPLACEMENTS = 2;
 type Offset = { x: number; y: number };
 
 // 앞으로 가는 쪽(위·왼쪽)으로 민 만큼만 카드를 움직인다. 뒤로 가는 쪽은 0.
@@ -85,7 +99,45 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
     }
   }
 
-  const { sutra, video, idiom } = entry.cards;
+  const { sutra, idiom } = entry.cards;
+
+  // 영상 바꾸기 (S6, 결정 9)
+  const [video, setVideo] = useState<Video>(entry.cards.video);
+  const [replacements, setReplacements] = useState(entry.videoReplacements ?? 0);
+  const [videoStatus, setVideoStatus] = useState<VideoStatus>("playing");
+  const replacing = useRef(false);
+
+  async function onVideoError(failed: Video) {
+    if (replacing.current || failed.id !== video.id) return;
+    // 이미 두 번 바꿨으면 더 바꾸지 않고 안내 문구를 보여 준다. "다음"은 그대로 눌린다.
+    if (replacements >= MAX_REPLACEMENTS) {
+      setVideoStatus("failed");
+      return;
+    }
+    replacing.current = true;
+    setVideoStatus("replacing");
+    try {
+      const [year, month] = entry.day.split("-").map(Number);
+      const result = await replaceVideo({
+        anonId: ensureAnonId(),
+        failedVideoId: failed.id,
+        exclude: receivedIds(readMonthFeed(year, month)).videos,
+      });
+      if (result.ok) {
+        // 브라우저에 저장된 오늘 칸의 영상도 새 영상으로 바꾼다.
+        saveReplacedVideo(entry.day, result.video, result.replacements);
+        setVideo(result.video);
+        setReplacements(result.replacements);
+        setVideoStatus("playing");
+      } else {
+        setVideoStatus("failed");
+      }
+    } catch {
+      setVideoStatus("failed");
+    } finally {
+      replacing.current = false;
+    }
+  }
 
   return (
     <section className="space-y-4" data-testid="card-viewer" data-step={step + 1}>
@@ -108,7 +160,15 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
         }`}
       >
         {step === 0 && <SutraCard sutra={sutra} />}
-        {step === 1 && <VideoCard video={video} swiped={swiped} />}
+        {step === 1 && (
+          <VideoCard
+            key={`${video.id}:${video.video_id}`}
+            video={video}
+            status={videoStatus}
+            onError={onVideoError}
+            swiped={swiped}
+          />
+        )}
         {step === 2 && <IdiomCard idiom={idiom} />}
       </article>
 
@@ -147,11 +207,63 @@ function SutraCard({ sutra }: { sutra: Sutra }) {
 // 영상은 공식 임베드로만 띄운다. 내려받지 않는다. (결정 9, PRD 안 만들 것 5)
 // S5: 영상 위를 투명한 막으로 덮어서, 영상 위에서 밀어도 카드가 넘어간다.
 // 유튜브는 막을 톡 누르면 소리를 켜고 끈다. "영상 조작하기"를 누르면 막이 치워져 영상 버튼을 쓸 수 있다.
-function VideoCard({ video, swiped }: { video: Video; swiped: React.RefObject<boolean> }) {
+// S6: 유튜브 IFrame API의 onError(삭제·비공개·임베드 막힘)를 받아 onError로 알린다.
+//     릴스는 오류를 알려 주지 않아서 바꾸지 않는다(결정 9 "나중에 할 것").
+function VideoCard({
+  video,
+  status,
+  onError,
+  swiped,
+}: {
+  video: Video;
+  status: VideoStatus;
+  onError: (failed: Video) => void;
+  swiped: React.RefObject<boolean>;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [controlling, setControlling] = useState(false);
   const [muted, setMuted] = useState(true);
   const isReel = video.platform === "instagram_reels";
+
+  const reportError = useEffectEvent(() => onError(video));
+  useEffect(() => {
+    if (isReel) return;
+    function onMessage(e: MessageEvent) {
+      if (e.source !== frame.current?.contentWindow) return;
+      let data: { event?: string } | null = null;
+      try {
+        data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+      } catch {
+        return;
+      }
+      if (data?.event === "onError") reportError();
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [isReel]);
+
+  // 유튜브 플레이어에게 "상태를 알려 달라"고 말해 둔다. 그래야 오류(onError)를 보내 준다.
+  function listen() {
+    frame.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "listening", id: video.id, channel: "widget" }),
+      "*",
+    );
+  }
+
+  if (status !== "playing") {
+    return (
+      <div data-testid="card-video" className="space-y-3">
+        <p className="text-xs text-stone-500">2. 명언·명대사 영상</p>
+        <div
+          data-testid="video-status"
+          data-state={status}
+          className="flex aspect-video w-full items-center justify-center rounded bg-stone-100 text-stone-600"
+        >
+          {status === "replacing" ? "다른 영상으로 바꾸는 중…" : "영상을 불러오지 못했어요"}
+        </div>
+      </div>
+    );
+  }
 
   function toggleSound() {
     if (swiped.current || isReel) return;
@@ -163,7 +275,7 @@ function VideoCard({ video, swiped }: { video: Video; swiped: React.RefObject<bo
   return (
     <div data-testid="card-video" className="space-y-3">
       <p className="text-xs text-stone-500">2. 명언·명대사 영상</p>
-      <div className="relative mx-auto w-full">
+      <div className="relative mx-auto w-full" data-testid="video-status" data-state="playing">
         {isReel ? (
           // 인스타그램 공식 임베드. 재생 방식은 인스타그램이 정한다.
           <iframe
@@ -180,6 +292,7 @@ function VideoCard({ video, swiped }: { video: Video; swiped: React.RefObject<bo
             ref={frame}
             data-testid="video-embed"
             src={youtubeSrc(video)}
+            onLoad={listen}
             title={video.title}
             className={`mx-auto block w-full rounded border-0 ${
               video.platform === "youtube_shorts" ? "aspect-9/16 max-w-xs" : "aspect-video"
