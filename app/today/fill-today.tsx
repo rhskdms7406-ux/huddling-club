@@ -2,12 +2,12 @@
 
 // 오늘 칸 채우기: 기분·상황 고르기 (slices.md S3 화면, decisions.md 결정 4, 5, 11)
 // 익명 ID와 이달 피드는 브라우저에만 있으므로 브라우저에서만 그린다. (S2와 같은 방식)
-import Link from "next/link";
 import { use, useState, useTransition } from "react";
 import { browser } from "react-dom";
 import { EMOTIONS, MAX_EMOTIONS, SITUATIONS } from "@/lib/choices";
 import { ensureAnonId, kstToday, readMonthFeed, receivedIds, saveEntry, type FeedEntry } from "@/lib/feed";
 import { fillToday } from "./actions";
+import CardViewer from "./card-viewer";
 
 const chip = "rounded-full border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-40";
 const chipOn = "border-stone-900 bg-stone-900 text-white";
@@ -28,7 +28,8 @@ export default function FillToday() {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  if (entry) return <TodayCards entry={entry} />;
+  // 오늘 이미 채웠거나 방금 채웠으면 카드 3장을 카드 1부터 보여 준다. (S4)
+  if (entry) return <CardViewer entry={entry} />;
 
   const canSubmit = emotions.length >= 1 && situation !== null && !pending;
   const full = emotions.length >= MAX_EMOTIONS;
@@ -133,38 +134,6 @@ export default function FillToday() {
         </p>
       )}
     </div>
-  );
-}
-
-// 오늘 받은 카드. S4 전에는 콘텐츠 3개의 제목만 보여 준다. (slices.md S3)
-function TodayCards({ entry }: { entry: FeedEntry }) {
-  const { sutra, video, idiom } = entry.cards;
-  return (
-    <section className="space-y-3" data-testid="today-cards">
-      <h2 className="font-semibold">오늘 받은 카드 3장</h2>
-      <p className="text-sm text-stone-600">
-        {entry.emotions.join(" · ")} / {entry.situation}
-      </p>
-      <ol className="space-y-2">
-        <li className="rounded border border-stone-300 bg-white p-3" data-testid="card-sutra">
-          <span className="text-xs text-stone-500">1. 경전</span>
-          <p>{sutra.source}</p>
-        </li>
-        <li className="rounded border border-stone-300 bg-white p-3" data-testid="card-video">
-          <span className="text-xs text-stone-500">2. 영상</span>
-          <p>{video.title}</p>
-        </li>
-        <li className="rounded border border-stone-300 bg-white p-3" data-testid="card-idiom">
-          <span className="text-xs text-stone-500">3. 사자성어</span>
-          <p>
-            {idiom.idiom} ({idiom.hanja})
-          </p>
-        </li>
-      </ol>
-      <Link href="/" className="inline-block text-blue-700 underline">
-        피드로 돌아가기
-      </Link>
-    </section>
   );
 }
 
