@@ -4,9 +4,10 @@
 // 오늘 날짜(한국 시간)와 내 피드(localStorage)는 브라우저에만 있으므로 브라우저에서만 그린다.
 // (node_modules/next/dist/docs/app/guides/single-page-applications.md "Rendering components only in the browser")
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { browser } from "react-dom";
 import { emotionColor } from "@/lib/choices";
+import { ensureSessionId, track } from "@/lib/events";
 import { daysInMonth, ensureAnonId, kstToday, readMonthFeed, type FeedEntry } from "@/lib/feed";
 
 const cell = "flex aspect-square items-center justify-center rounded-md border text-lg";
@@ -39,6 +40,15 @@ export default function FeedGrid() {
 
   const total = daysInMonth(today.year, today.month);
   const filledCount = Object.keys(feed).length;
+
+  // S8: 피드가 화면에 나오면 feed_open을 남긴다. 세션 ID는 여기서 처음 만든다.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    ensureSessionId();
+    track({ type: "feed_open", payload: { filled: filledCount } });
+  }, [filledCount]);
 
   return (
     <section>

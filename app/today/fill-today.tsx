@@ -6,6 +6,7 @@ import { use, useState, useTransition } from "react";
 import { browser } from "react-dom";
 import { EMOTIONS, MAX_EMOTIONS, SITUATIONS } from "@/lib/choices";
 import { ensureAnonId, kstToday, readMonthFeed, receivedIds, saveEntry, type FeedEntry } from "@/lib/feed";
+import { ensureSessionId } from "@/lib/events";
 import { fillToday } from "./actions";
 import CardViewer from "./card-viewer";
 
@@ -44,7 +45,13 @@ export default function FillToday() {
     startTransition(async () => {
       try {
         const feed = readMonthFeed(today.year, today.month);
-        const result = await fillToday({ anonId, emotions, situation, exclude: receivedIds(feed) });
+        const result = await fillToday({
+          anonId,
+          sessionId: ensureSessionId(),
+          emotions,
+          situation,
+          exclude: receivedIds(feed),
+        });
         if (!result.ok) {
           setError(result.message);
           return;

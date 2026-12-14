@@ -17,6 +17,7 @@ import {
   type Sutra,
   type Video,
 } from "@/lib/feed";
+import { ensureSessionId, track } from "@/lib/events";
 import { replaceVideo } from "./actions";
 
 // 카드는 0~2, 3은 "잘했어요" 화면이다. (S7, 결정 11) 그 뒤로는 아무것도 없다.
@@ -102,6 +103,19 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
 
   const { sutra, idiom } = entry.cards;
 
+  // S8: 카드가 보일 때마다(card_view), "잘했어요"에 닿았을 때(done) 한 번씩 남긴다.
+  //     개발 모드에서 효과가 두 번 돌아도 한 번만 남도록 이미 남긴 단계를 기억한다.
+  const tracked = useRef(new Set<number>());
+  const firstVideoId = useRef(entry.cards.video.id);
+  useEffect(() => {
+    if (tracked.current.has(step)) return;
+    tracked.current.add(step);
+    if (step === 0) track({ type: "card_view", payload: { order: 1, kind: "sutra", content_id: entry.cards.sutra.id } });
+    if (step === 1) track({ type: "card_view", payload: { order: 2, kind: "video", content_id: firstVideoId.current } });
+    if (step === 2) track({ type: "card_view", payload: { order: 3, kind: "idiom", content_id: entry.cards.idiom.id } });
+    if (step === DONE) track({ type: "done" });
+  }, [step, entry.cards.sutra.id, entry.cards.idiom.id]);
+
   // 영상 바꾸기 (S6, 결정 9)
   const [video, setVideo] = useState<Video>(entry.cards.video);
   const [replacements, setReplacements] = useState(entry.videoReplacements ?? 0);
@@ -121,6 +135,7 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
       const [year, month] = entry.day.split("-").map(Number);
       const result = await replaceVideo({
         anonId: ensureAnonId(),
+        sessionId: ensureSessionId(),
         failedVideoId: failed.id,
         exclude: receivedIds(readMonthFeed(year, month)).videos,
       });
@@ -193,8 +208,9 @@ export default function CardViewer({ entry }: { entry: FeedEntry }) {
 }
 
 // 세 번째 카드 다음: 따뜻한 인사로 끝낸다. 다음 카드나 "더 보기"는 없다. (S7, 결정 11)
-// "조금 나아졌어요" 버튼은 S8에서 더한다.
+// S8: "조금 나아졌어요"를 누르면 "고마워요"로 바뀌고 다시 누를 수 없다.
 function DoneScreen() {
+  const [felt, setFelt] = useState(false);
   return (
     <div data-testid="done" className="space-y-6 rounded-xl border border-stone-300 bg-white p-6 text-center">
       <p className="text-lg leading-relaxed">
@@ -202,6 +218,19 @@ function DoneScreen() {
         <br />
         언제든 열려 있답니다.
       </p>
+      <button
+        type="button"
+        data-testid="feel-better"
+        disabled={felt}
+        onClick={() => {
+          if (felt) return;
+          setFelt(true);
+          track({ type: "feel_better" });
+        }}
+        className="block w-full rounded-lg border border-stone-900 py-3 font-semibold disabled:border-stone-300 disabled:text-stone-500"
+      >
+        {felt ? "고마워요" : "조금 나아졌어요"}
+      </button>
       <Link
         href="/"
         data-testid="go-feed"

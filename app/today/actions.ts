@@ -5,10 +5,13 @@
 // (node_modules/next/dist/docs/app/guides/data-security.md "Validating client input")
 import { EMOTIONS, MAX_EMOTIONS, SITUATIONS } from "@/lib/choices";
 import { createSupabase } from "@/lib/supabase";
+import { recordEvent } from "@/lib/record-event";
 import { dayKey, kstToday, type Cards, type Video } from "@/lib/feed";
 
 export type FillTodayInput = {
   anonId: string;
+  sessionId: string; // S8: 피드를 열 때 브라우저가 만든 세션 ID
+
   emotions: string[];
   situation: string;
   exclude: { sutras: string[]; videos: string[]; idioms: string[] };
@@ -28,6 +31,8 @@ export async function fillToday(input: FillTodayInput): Promise<FillTodayResult>
   const valid =
     typeof input?.anonId === "string" &&
     UUID.test(input.anonId) &&
+    typeof input?.sessionId === "string" &&
+    UUID.test(input.sessionId) &&
     emotions.length >= 1 &&
     emotions.length <= MAX_EMOTIONS &&
     emotions.every((e) => (EMOTIONS as readonly string[]).includes(e)) &&
@@ -57,7 +62,7 @@ export async function fillToday(input: FillTodayInput): Promise<FillTodayResult>
   }
 
   // 4. entries에 한 줄을 넣는다. 오늘 이미 채웠으면 (anon_id, day) UNIQUE 때문에 거절된다.
-  const sessionId = crypto.randomUUID();
+  const sessionId = input.sessionId;
   const inserted = await supabase.from("entries").insert({
     anon_id: input.anonId,
     session_id: sessionId,
@@ -74,6 +79,9 @@ export async function fillToday(input: FillTodayInput): Promise<FillTodayResult>
     }
     return { ok: false, reason: "failed", message: "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." };
   }
+
+  // S8: 오늘 칸 채우기 이벤트 (기분, 상황)
+  await recordEvent(input.anonId, sessionId, "fill_today", { emotions, situation: input.situation });
 
   return { ok: true, day, sessionId, cards: pickFields(cards) };
 }
@@ -105,7 +113,7 @@ function pickFields(c: Cards): Cards {
 // 고르기와 오늘 줄 고치기는 DB 함수 replace_video 하나로 한다.
 // (오늘 · 같은 익명 ID 줄만, 안 뜬 영상이 지금 그 줄의 영상일 때만, 하루 2번까지)
 
-export type ReplaceVideoInput = { anonId: string; failedVideoId: string; exclude: string[] };
+export type ReplaceVideoInput = { anonId: string; sessionId: string; failedVideoId: string; exclude: string[] };
 export type ReplaceVideoResult =
   | { ok: true; video: Video; replacements: number }
   | { ok: false; reason: "invalid" | "no_entry" | "not_current" | "limit" | "none_left" | "failed" };
@@ -114,10 +122,15 @@ export async function replaceVideo(input: ReplaceVideoInput): Promise<ReplaceVid
   const valid =
     typeof input?.anonId === "string" &&
     UUID.test(input.anonId) &&
+    typeof input?.sessionId === "string" &&
+    UUID.test(input.sessionId) &&
     typeof input?.failedVideoId === "string" &&
     UUID.test(input.failedVideoId) &&
     isUuidList(input?.exclude);
   if (!valid) return { ok: false, reason: "invalid" };
+
+  // S8: 안 뜬 영상을 "영상 오류" 이벤트로 남긴다. 운영자가 보고 "사용 안 함"으로 바꾼다.
+  await recordEvent(input.anonId, input.sessionId, "video_error", { video_id: input.failedVideoId });
 
   const { data, error } = await createSupabase().rpc("replace_video", {
     p_anon_id: input.anonId,
