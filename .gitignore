@@ -14,7 +14,8 @@ next-env.d.ts
 # debug
 npm-debug.log*
 
-# env files
+# env files (Supabase 주소·키가 들어 있어서 올리지 않는다)
+.env.local
 .env*
 !.env.example
 
